@@ -1,0 +1,358 @@
+openapi: 3.0.3
+info:
+  title: Octave Smart API
+  description: API for Smart3D, SPID, and Messaging Tenant services
+  version: 1.0.0
+  contact:
+    name: Hexagon PPM
+    
+servers:
+  - url: https://psegdcsmartadm.devdemo.hexagonppm.com
+    description: Development Demo Server
+  - url: https://hexagonali.pvw.sdr.hxgnsmartcloud.com
+    description: Messaging Tenant Server
+
+tags:
+  - name: Smart3D Authentication
+    description: Authentication endpoints for Smart3D Plant and Admin APIs
+  - name: Smart3D Plant API
+    description: Endpoints for Smart3D Plant operations
+  - name: Smart3D Admin API
+    description: Endpoints for Smart3D Admin operations
+  - name: Messaging Tenant
+    description: Messaging and subscription management
+  - name: SPID
+    description: Smart P&ID API endpoints
+  - name: SPID Authentication
+    description: Authentication for SPID API
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: JWT token obtained from OAuth2 token endpoint
+      
+  schemas:
+    TokenRequest:
+      type: object
+      required:
+        - grant_type
+        - client_id
+        - client_secret
+        - scope
+        - resource
+      properties:
+        grant_type:
+          type: string
+          example: client_credentials
+        client_id:
+          type: string
+          example: OctavePlatformClient
+        client_secret:
+          type: string
+          example: "#12345OctavePlatformClientSecret#12345"
+        scope:
+          type: string
+          description: Space-separated scope values
+        resource:
+          type: string
+          format: uuid
+          
+    TokenResponse:
+      type: object
+      properties:
+        access_token:
+          type: string
+        token_type:
+          type: string
+          example: Bearer
+        expires_in:
+          type: integer
+          example: 3600
+          
+    TenantSubscription:
+      type: object
+      required:
+        - Name
+        - ProducerName
+      properties:
+        Name:
+          type: string
+          example: VidyutSubscription4
+        ProducerName:
+          type: string
+          example: SDx
+        AutoDeleteOnIdleInHours:
+          type: string
+          example: "1"
+        DefaultMessageTimeToLiveInMinutes:
+          type: string
+          example: "11"
+          
+    PipingRun:
+      type: object
+      properties:
+        Name:
+          type: string
+        Id:
+          type: string
+          format: uuid
+        # Additional properties based on OData response
+        
+    ErrorResponse:
+      type: object
+      properties:
+        error:
+          type: object
+          properties:
+            code:
+              type: string
+            message:
+              type: string
+
+paths:
+  /sam/oauth/connect/token:
+    post:
+      tags:
+        - Smart3D Authentication
+      summary: Get OAuth token for Smart3D Plant API
+      operationId: getTokenPlantAPI
+      description: Obtain OAuth2 token for accessing Smart3D Plant API
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/TokenRequest'
+              properties:
+                scope:
+                  example: C03EE0C3-C95D-4B84-92DA-157AA360E98C ingr.api
+                resource:
+                  example: C03EE0C3-C95D-4B84-92DA-157AA360E98C
+      responses:
+        '200':
+          description: Successful authentication
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TokenResponse'
+        '401':
+          description: Unauthorized - Invalid credentials
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+                
+  /3DPlantWebApi/s3d/v1/description:
+    get:
+      tags:
+        - Smart3D Plant API
+      summary: Get Plant API Description
+      operationId: getPlantApiDescription
+      description: Retrieve metadata and description of the Plant API
+      responses:
+        '200':
+          description: API description retrieved successfully
+          content:
+            application/json:
+              schema:
+                type: object
+        '401':
+          description: Unauthorized
+          
+  /3DAdminWebAPI/s3dadmin/v1/description:
+    get:
+      tags:
+        - Smart3D Admin API
+      summary: Get Admin API Description
+      operationId: getAdminApiDescription
+      description: Retrieve metadata and description of the Admin API
+      responses:
+        '200':
+          description: API description retrieved successfully
+          content:
+            application/json:
+              schema:
+                type: object
+        '401':
+          description: Unauthorized
+          
+  /3dPlantWebAPI/s3d/v1/Sites({siteName})/Plants({plantName})/PipingRuns:
+    get:
+      tags:
+        - Smart3D Plant API
+      summary: Filter Pipelines
+      operationId: filterPipelines
+      description: Retrieve piping runs with optional OData filter
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: siteName
+          in: path
+          required: true
+          schema:
+            type: string
+          example: Octave3DSite
+        - name: plantName
+          in: path
+          required: true
+          schema:
+            type: string
+          example: OctaveModel
+        - name: $filter
+          in: query
+          required: false
+          schema:
+            type: string
+          description: OData filter expression
+          example: "Name eq 'MyPipeRun'"
+        - name: $select
+          in: query
+          required: false
+          schema:
+            type: string
+          description: OData select clause
+        - name: $expand
+          in: query
+          required: false
+          schema:
+            type: string
+          description: OData expand clause
+      responses:
+        '200':
+          description: Successful operation
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  value:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/PipingRun'
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Site or Plant not found
+          
+  /3dPlantWebAPI/s3d/v1/Sites({siteName})/Plants({plantName})/PipingRuns({pipeRunId}):
+    get:
+      tags:
+        - Smart3D Plant API
+      summary: Get Specific Piping Run
+      operationId: getPipingRun
+      description: Retrieve a specific piping run by ID
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: siteName
+          in: path
+          required: true
+          schema:
+            type: string
+          example: Octave3DSite
+        - name: plantName
+          in: path
+          required: true
+          schema:
+            type: string
+          example: OctaveModel
+        - name: pipeRunId
+          in: path
+          required: true
+          schema:
+            type: string
+          description: Piping run identifier
+      responses:
+        '200':
+          description: Successful operation
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PipingRun'
+        '401':
+          description: Unauthorized
+        '404':
+          description: Piping run not found
+
+  /mt/api/v1/Tenants({tenantId})/Com.Clipper.MT.Api.V1.CreateTenantSubscription:
+    post:
+      tags:
+        - Messaging Tenant
+      summary: Create Tenant Subscription
+      operationId: createTenantSubscription
+      description: Create a new subscription for a tenant
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: tenantId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+          example: 632fdadf-6e4f-412b-becb-170730dc2cb1
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TenantSubscription'
+      responses:
+        '201':
+          description: Subscription created successfully
+          content:
+            application/json:
+              schema:
+                type: object
+        '400':
+          description: Bad request - Invalid input
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Unauthorized
+          
+  /OctavePIDWebApi/SPID/V2/$metadata:
+    get:
+      tags:
+        - SPID
+      summary: Get SPID Metadata
+      operationId: getSpidMetadata
+      description: Retrieve OData metadata for SPID API
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Metadata retrieved successfully
+          content:
+            application/xml:
+              schema:
+                type: string
+        '401':
+          description: Unauthorized
+          
+  /OctavePIDWebApi/spid/v2/description:
+    get:
+      tags:
+        - SPID
+      summary: Get SPID API Description
+      operationId: getSpidDescription
+      description: Retrieve metadata and description of the SPID API
+      responses:
+        '200':
+          description: API description retrieved successfully
+          content:
+            application/json:
+              schema:
+                type: object
+        '401':
+          description: Unauthorized
